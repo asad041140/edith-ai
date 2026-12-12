@@ -1,0 +1,163 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle futuristic background grid overlay (compositor-friendly static radial/linear gradients) */
+.edith-grid-canvas {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(14, 165, 233, 0.08), transparent 42%),
+    radial-gradient(circle at 82% 85%, rgba(6, 182, 212, 0.06), transparent 45%);
+}
+
+.dark .edith-grid-canvas {
+  background-image:
+    radial-gradient(circle at 22% 16%, rgba(6, 182, 212, 0.14), transparent 44%),
+    radial-gradient(circle at 80% 82%, rgba(37, 99, 235, 0.14), transparent 48%),
+    linear-gradient(to right, rgba(34, 211, 238, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(34, 211, 238, 0.03) 1px, transparent 1px);
+  background-size: auto, auto, 48px 48px, 48px 48px;
+}
+
+/* Compositor-only EDITH Core orb & waveform animations */
+@keyframes orb-idle-breathe {
+  0%, 100% {
+    transform: scale(0.97);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 0.95;
+  }
+}
+
+@keyframes voice-ring-pulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes orb-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orb-spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes voice-bar-eq {
+  0%, 100% {
+    transform: scaleY(0.32);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes speaking-harmonic {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.9;
+  }
+}
+
+@keyframes message-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-orb-idle {
+  animation: orb-idle-breathe 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-voice-ring {
+  animation: voice-ring-pulse 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-voice-ring-delayed {
+  animation: voice-ring-pulse 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.65s infinite;
+}
+
+.animate-orb-spin {
+  animation: orb-spin 7s linear infinite;
+}
+
+.animate-orb-spin-fast {
+  animation: orb-spin 2.4s linear infinite;
+}
+
+.animate-orb-spin-reverse {
+  animation: orb-spin-reverse 4.8s linear infinite;
+}
+
+.animate-voice-bar {
+  animation: voice-bar-eq 0.95s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.animate-speaking-harmonic {
+  animation: speaking-harmonic 1.35s ease-in-out infinite;
+}
+
+.animate-message-arrive {
+  animation: message-arrive 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-orb-idle,
+  .animate-voice-ring,
+  .animate-voice-ring-delayed,
+  .animate-orb-spin,
+  .animate-orb-spin-fast,
+  .animate-orb-spin-reverse,
+  .animate-voice-bar,
+  .animate-speaking-harmonic,
+  .animate-message-arrive {
+    animation: none !important;
+  }
+}

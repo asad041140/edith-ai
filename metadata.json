@@ -1,0 +1,6 @@
+{
+  "name": "EDITH AI — Voice-Controlled Assistant",
+  "description": "Privacy-first voice-controlled AI assistant powered by browser Web Speech API and secure server-side Gemini integration.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
