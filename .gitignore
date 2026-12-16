@@ -12,5 +12,5 @@ coverage/
 *.pfx
 *.jks
 .envrc
-credentials.json
-service-account.json
+*credentials*.json
+*service-account*.json
