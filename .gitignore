@@ -6,3 +6,11 @@ coverage/
 *.log
 .env*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+.envrc
+credentials.json
+service-account.json
