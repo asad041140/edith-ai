@@ -117,6 +117,8 @@ export interface LiveBridgeDeps {
   idleTimeoutMs?: number;
   maxSessions?: number;
   maxSessionsPerIp?: number;
+  appUrl?: string | null;
+  corsAllowedOrigins?: string | null;
 }
 
 let cachedLiveClient: { apiKey: string; client: GoogleGenAI } | null = null;
@@ -225,9 +227,26 @@ export function resolveUpgradeClientIp(
   return socketIp;
 }
 
+export interface OriginPolicyOptions {
+  appUrl?: string | null;
+  corsAllowedOrigins?: string | null;
+}
+
+export interface RequestOriginEvaluation {
+  present: boolean;
+  allowed: boolean;
+  normalizedOrigin: string | null;
+}
+
+const PLACEHOLDER_ORIGIN_VALUES = new Set(['MY_APP_URL', 'MY_API_URL']);
+
 export function resolveConfiguredAppOrigin(rawAppUrl?: string | null): string | null {
   const trimmed = rawAppUrl?.trim();
-  if (!trimmed || trimmed.toUpperCase() === 'MY_APP_URL') {
+  if (
+    !trimmed ||
+    trimmed.includes('*') ||
+    PLACEHOLDER_ORIGIN_VALUES.has(trimmed.toUpperCase())
+  ) {
     return null;
   }
 
@@ -243,7 +262,8 @@ export function resolveConfiguredAppOrigin(rawAppUrl?: string | null): string | 
   }
   if (
     !parsed.host ||
-    parsed.hostname.toUpperCase() === 'MY_APP_URL' ||
+    parsed.hostname.includes('*') ||
+    PLACEHOLDER_ORIGIN_VALUES.has(parsed.hostname.toUpperCase()) ||
     parsed.username ||
     parsed.password
   ) {
@@ -253,32 +273,64 @@ export function resolveConfiguredAppOrigin(rawAppUrl?: string | null): string | 
   return parsed.origin.toLowerCase();
 }
 
-export function isUpgradeOriginAllowed(
+export function resolveAllowedOrigins(options?: OriginPolicyOptions): Set<string> {
+  const allowed = new Set<string>();
+
+  const rawAppUrl =
+    options && 'appUrl' in options ? options.appUrl : process.env.APP_URL;
+  const appOrigin = resolveConfiguredAppOrigin(rawAppUrl);
+  if (appOrigin) {
+    allowed.add(appOrigin);
+  }
+
+  const rawCorsOrigins =
+    options && 'corsAllowedOrigins' in options
+      ? options.corsAllowedOrigins
+      : process.env.CORS_ALLOWED_ORIGINS;
+  if (typeof rawCorsOrigins === 'string' && rawCorsOrigins.trim()) {
+    for (const candidate of rawCorsOrigins.split(',')) {
+      const origin = resolveConfiguredAppOrigin(candidate);
+      if (origin) {
+        allowed.add(origin);
+      }
+    }
+  }
+
+  return allowed;
+}
+
+export function evaluateRequestOrigin(
   req: Pick<http.IncomingMessage, 'headers'>,
   trustProxy: boolean | number,
-  options?: { appUrl?: string | null }
-): boolean {
+  options?: OriginPolicyOptions
+): RequestOriginEvaluation {
   const originHeader = req.headers.origin;
   if (originHeader === undefined) {
-    // Allow non-browser / server-to-server WebSocket clients that present a valid ticket
-    return true;
+    // Non-browser / server-to-server request without an Origin header
+    return { present: false, allowed: true, normalizedOrigin: null };
   }
-  if (typeof originHeader !== 'string' || !originHeader || originHeader === 'null') {
-    return false;
+  if (
+    typeof originHeader !== 'string' ||
+    !originHeader ||
+    originHeader === 'null' ||
+    originHeader.includes('*')
+  ) {
+    return { present: true, allowed: false, normalizedOrigin: null };
   }
   let originUrl: URL;
   try {
     originUrl = new URL(originHeader);
   } catch {
-    return false;
+    return { present: true, allowed: false, normalizedOrigin: null };
   }
   if (
     (originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') ||
     !originUrl.host ||
+    originUrl.hostname.includes('*') ||
     originUrl.username ||
     originUrl.password
   ) {
-    return false;
+    return { present: true, allowed: false, normalizedOrigin: null };
   }
 
   let expectedHost: string | undefined;
@@ -293,21 +345,28 @@ export function isUpgradeOriginAllowed(
     expectedHost = req.headers.host.trim();
   }
   if (!expectedHost) {
-    return false;
+    return { present: true, allowed: false, normalizedOrigin: null };
   }
 
+  const normalizedOrigin = originUrl.origin.toLowerCase();
   if (originUrl.host.toLowerCase() === expectedHost.toLowerCase()) {
-    return true;
+    return { present: true, allowed: true, normalizedOrigin };
   }
 
-  const rawAppUrl =
-    options && 'appUrl' in options ? options.appUrl : process.env.APP_URL;
-  const configuredAppOrigin = resolveConfiguredAppOrigin(rawAppUrl);
-  if (configuredAppOrigin && originUrl.origin.toLowerCase() === configuredAppOrigin) {
-    return true;
+  const allowedOrigins = resolveAllowedOrigins(options);
+  if (allowedOrigins.has(normalizedOrigin)) {
+    return { present: true, allowed: true, normalizedOrigin };
   }
 
-  return false;
+  return { present: true, allowed: false, normalizedOrigin: null };
+}
+
+export function isUpgradeOriginAllowed(
+  req: Pick<http.IncomingMessage, 'headers'>,
+  trustProxy: boolean | number,
+  options?: OriginPolicyOptions
+): boolean {
+  return evaluateRequestOrigin(req, trustProxy, options).allowed;
 }
 
 export function parseClientLiveMessage(rawData: string):
@@ -687,7 +746,11 @@ export function attachLiveWebSocketServer(
       return;
     }
 
-    if (!isUpgradeOriginAllowed(req, trustProxy)) {
+    const originOptions: OriginPolicyOptions = {
+      ...('appUrl' in deps ? { appUrl: deps.appUrl } : {}),
+      ...('corsAllowedOrigins' in deps ? { corsAllowedOrigins: deps.corsAllowedOrigins } : {}),
+    };
+    if (!isUpgradeOriginAllowed(req, trustProxy, originOptions)) {
       rejectUpgrade(socket, '403 Forbidden', 'Origin not permitted.');
       return;
     }

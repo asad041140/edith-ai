@@ -7,6 +7,7 @@ import {
   type NeuralSpeechFetchParams,
   type UnifiedSpeakOptions,
 } from '../utils/neuralSpeechPlayback';
+import { buildApiUrl } from '../utils/apiUrl';
 import type { SpeechBackend } from '../utils/speechPlayback';
 
 export type SpeakOptions = UnifiedSpeakOptions;
@@ -121,7 +122,7 @@ async function fetchNeuralTtsBlob({
   language,
   signal,
 }: NeuralSpeechFetchParams): Promise<Blob> {
-  const response = await fetch('/api/tts', {
+  const response = await fetch(buildApiUrl('/api/tts'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     signal,

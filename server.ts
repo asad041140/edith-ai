@@ -12,6 +12,7 @@ import {
   DEFAULT_LIVE_VOICE,
   DEFAULT_MAX_LIVE_SESSIONS,
   DEFAULT_MAX_LIVE_SESSIONS_PER_IP,
+  evaluateRequestOrigin,
   LIVE_MODEL_NAME,
   LiveTicketStore,
   LiveVoiceCatalog,
@@ -19,6 +20,7 @@ import {
   validateLiveHistory,
   validateLiveVoiceName,
   type LiveBridgeDeps,
+  type OriginPolicyOptions,
 } from './server/liveBridge.ts';
 import { createChatRateLimitMiddleware, resolveClientIp } from './server/rateLimit.ts';
 
@@ -720,12 +722,64 @@ export function createTtsHandler(deps: TtsHandlerDependencies = {}) {
   };
 }
 
+export function createApiCorsMiddleware(
+  trustProxy: boolean | number,
+  originOptions?: OriginPolicyOptions
+): express.RequestHandler {
+  return (req, res, next) => {
+    res.vary('Origin');
+    const evaluation = evaluateRequestOrigin(req, trustProxy, originOptions);
+
+    if (!evaluation.present) {
+      if (req.method === 'OPTIONS') {
+        res.setHeader('Allow', 'GET, POST, OPTIONS');
+        res.status(204).end();
+        return;
+      }
+      next();
+      return;
+    }
+
+    if (!evaluation.allowed || !evaluation.normalizedOrigin) {
+      res.status(403).json({
+        code: 'ORIGIN_NOT_ALLOWED',
+        error: 'Origin not permitted.',
+      });
+      return;
+    }
+
+    res.setHeader('Access-Control-Allow-Origin', evaluation.normalizedOrigin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Max-Age', '600');
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    next();
+  };
+}
+
+export function resolveServerRuntimeMode(options: {
+  nodeEnv?: string;
+  distExists: boolean;
+}): 'prod-static' | 'prod-api-only' | 'dev-vite' {
+  if (options.nodeEnv === 'production') {
+    return options.distExists ? 'prod-static' : 'prod-api-only';
+  }
+  return 'dev-vite';
+}
+
 export function createApp(options: {
   rateLimitWindowMs?: number;
   rateLimitMaxRequests?: number;
   ttsRateLimitMaxRequests?: number;
   liveRateLimitMaxRequests?: number;
   trustProxy?: boolean | number;
+  appUrl?: string | null;
+  corsAllowedOrigins?: string | null;
   chatDeps?: ChatHandlerDependencies;
   ttsDeps?: TtsHandlerDependencies;
   liveDeps?: LiveBridgeDeps;
@@ -735,12 +789,20 @@ export function createApp(options: {
   const trustProxy = options.trustProxy ?? resolveTrustProxySetting();
   app.set('trust proxy', trustProxy);
 
+  const originPolicyOptions: OriginPolicyOptions = {
+    ...('appUrl' in options ? { appUrl: options.appUrl } : {}),
+    ...('corsAllowedOrigins' in options
+      ? { corsAllowedOrigins: options.corsAllowedOrigins }
+      : {}),
+  };
+
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
 
+  app.use('/api', createApiCorsMiddleware(trustProxy, originPolicyOptions));
   app.use(express.json({ limit: '1mb' }));
 
   const windowMs =
@@ -958,6 +1020,7 @@ export function createApp(options: {
         1,
         20
       ),
+      ...originPolicyOptions,
       ...options.liveDeps,
       ...overrideLiveDeps,
       ticketStore,
@@ -982,14 +1045,17 @@ async function startServer() {
   attachLiveServer(httpServer);
 
   const distPath = path.resolve(__dirname, 'dist');
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distPath);
+  const runtimeMode = resolveServerRuntimeMode({
+    nodeEnv: process.env.NODE_ENV,
+    distExists: fs.existsSync(distPath),
+  });
 
-  if (isProd) {
+  if (runtimeMode === 'prod-static') {
     app.use(express.static(distPath));
     app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
-  } else {
+  } else if (runtimeMode === 'dev-vite') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -999,7 +1065,9 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`EDITH AI server listening on http://localhost:${PORT}`);
+    console.log(
+      `EDITH AI server listening on http://localhost:${PORT} (mode: ${runtimeMode})`
+    );
   });
 }
 

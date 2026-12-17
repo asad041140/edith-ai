@@ -28,6 +28,7 @@ import type {
   VoiceInteractionMode,
   VoiceSettings,
 } from './types/assistant';
+import { buildApiUrl } from './utils/apiUrl';
 import { buildDemoPreviewReply } from './utils/demoResponder';
 import {
   beginRequestSession,
@@ -157,7 +158,7 @@ export default function App() {
     let cancelled = false;
     async function checkHealth() {
       try {
-        const res = await fetch('/api/health');
+        const res = await fetch(buildApiUrl('/api/health'));
         if (!res.ok) throw new Error('Health check failed');
         const data = (await res.json()) as {
           aiConfigured?: boolean;
@@ -388,7 +389,7 @@ export default function App() {
       setIsProcessing(true);
 
       try {
-        const res = await fetch('/api/chat', {
+        const res = await fetch(buildApiUrl('/api/chat'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,

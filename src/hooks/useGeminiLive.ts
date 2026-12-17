@@ -7,6 +7,7 @@ import type {
   LiveVoiceProfile,
   MicPermissionState,
 } from '../types/assistant';
+import { buildApiUrl, buildWebSocketUrl } from '../utils/apiUrl';
 import {
   calculateRmsLevel,
   createPcmPlaybackQueue,
@@ -52,8 +53,7 @@ interface ServerLiveEvent {
 }
 
 function getWebSocketUrl(ticket: string): string {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}/api/live?ticket=${encodeURIComponent(ticket)}`;
+  return buildWebSocketUrl(`/api/live?ticket=${encodeURIComponent(ticket)}`);
 }
 
 export function useGeminiLive({
@@ -192,7 +192,7 @@ export function useGeminiLive({
   // Fetch verified Live voices from backend catalog
   const refreshVoices = useCallback(async () => {
     try {
-      const res = await fetch('/api/live/voices');
+      const res = await fetch(buildApiUrl('/api/live/voices'));
       if (!res.ok) return;
       const data = (await res.json()) as {
         voices?: LiveVoiceProfile[];
@@ -484,7 +484,7 @@ export function useGeminiLive({
           role: m.role,
           content: m.content.slice(0, 800),
         }));
-        const ticketRes = await fetch('/api/live/ticket', {
+        const ticketRes = await fetch(buildApiUrl('/api/live/ticket'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
